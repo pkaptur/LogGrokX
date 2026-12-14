@@ -36,21 +36,13 @@ public sealed class CallStackSymbolService : IDisposable
     private int _version;
 
     public CallStackSymbolService(ISymbolReader reader, ICallStackPresenter presenter, IDesktopService desktop,
-        IUiDispatcher dispatcher, SettingsMonitor settings)
-        : this(reader, presenter, desktop, dispatcher, new HttpClientHandler(), settings)
-    {
-    }
-
-    internal CallStackSymbolService(ISymbolReader reader, ICallStackPresenter presenter, IDesktopService desktop,
-        IUiDispatcher dispatcher, HttpMessageHandler handler, SettingsMonitor settings)
+        IUiDispatcher dispatcher, HttpClient http, SettingsMonitor settings)
     {
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
-        _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromMinutes(5) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Microsoft-Symbol-Server/10.0.0.0");
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
+        _http = http ?? throw new ArgumentNullException(nameof(http));
         Settings = settings;
         _options = settings.Current.Symbols;
         _store = CreateStore(_options);
@@ -101,7 +93,6 @@ public sealed class CallStackSymbolService : IDisposable
             if (_disposed) return;
             _disposed = true;
             Settings.Changed -= OnOptionsChanged;
-            _http.Dispose();
             _reader.Reset();
         }
     }

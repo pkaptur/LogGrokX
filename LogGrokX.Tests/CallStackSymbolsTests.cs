@@ -21,6 +21,7 @@ public sealed class CallStackSymbolsTests
 {
     private const string Message = "Call stack:\n 0# test_.dll!86da0\n 1# other.dll!10\n";
 
+    private readonly HttpClient _client = new(new NotFoundHandler());
     private readonly SettingsMonitor _settings = new();
     private string _root = string.Empty;
 
@@ -36,7 +37,24 @@ public sealed class CallStackSymbolsTests
     [TestCleanup]
     public void Cleanup()
     {
+        _client.Dispose();
         Directory.Delete(_root, recursive: true);
+    }
+
+    [TestMethod]
+    public async Task DisposedServiceUnsubscribesAndLeavesInjectedClientUsable()
+    {
+        var service = CreateService(new FakeReader());
+        var resets = 0;
+        service.Reset += () => resets++;
+        _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = false });
+        Assert.AreEqual(1, resets);
+
+        service.Dispose();
+        _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = true });
+        Assert.AreEqual(1, resets);
+        using var response = await _client.GetAsync("https://example.test/missing");
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [TestMethod]
@@ -96,7 +114,7 @@ public sealed class CallStackSymbolsTests
     {
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            new NotFoundHandler(), _settings);
+            _client, _settings);
 
         service.ShowCallStack("no frames");
         service.ShowCallStack(Message);
@@ -189,7 +207,7 @@ public sealed class CallStackSymbolsTests
         File.WriteAllLines(source, Enumerable.Range(1, 60).Select(line => line == 42 ? "    return 0; // frame" : "int x;"));
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            new NotFoundHandler(), _settings);
+            _client, _settings);
         service.ShowCallStack(Message);
         var viewModel = presenter.Shown.Single();
         await viewModel.Completion.WaitAsync(TimeSpan.FromSeconds(10));
@@ -264,7 +282,7 @@ public sealed class CallStackSymbolsTests
     }
 
     private CallStackSymbolService CreateService(ISymbolReader reader) =>
-        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), new NotFoundHandler(), _settings);
+        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), _client, _settings);
 
     private sealed class FakeReader : ISymbolReader
     {

@@ -430,6 +430,7 @@ public sealed class UpdateCheckServiceTests
         private readonly ApplicationSettings _settings = new();
         private readonly Queue<(string Url, Func<HttpResponseMessage> Respond)> _requests = new();
         private readonly TimeSpan _downloadTimeout;
+        private readonly UpdateHttpClients _clients;
 
         public Fixture(bool perMachine = false, TimeSpan? downloadTimeout = null)
         {
@@ -445,6 +446,7 @@ public sealed class UpdateCheckServiceTests
             InstallDirectory = perMachine
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LogGrokX")
                 : Path.Combine(_root.FullName, "install");
+            _clients = new UpdateHttpClients(CreateHandler());
             Service = CreateService();
         }
 
@@ -461,7 +463,7 @@ public sealed class UpdateCheckServiceTests
         public string DataPath(string name) => Path.Combine(_root.FullName, name);
 
         public UpdateCheckService CreateService() =>
-            new(_settings, Presenter, TestServices.Inline, Lifetime, CreateHandler, DataPath,
+            new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, DataPath,
                 DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout);
 
         public Task DownloadAsync(ReleaseInfo? release = null) =>
@@ -507,12 +509,16 @@ public sealed class UpdateCheckServiceTests
             Assert.IsTrue(_requests.TryDequeue(out var expected), $"Unexpected HTTP request: {request.RequestUri}");
             Assert.AreEqual(expected.Url, request.RequestUri?.AbsoluteUri);
             Assert.AreEqual(HttpMethod.Get, request.Method);
+            Assert.AreEqual("LogGrokX", request.Headers.UserAgent.ToString());
+            Assert.AreEqual(expected.Url.StartsWith(ReleasesApi, StringComparison.Ordinal)
+                ? "application/vnd.github+json" : string.Empty, request.Headers.Accept.ToString());
             return expected.Respond!();
         });
 
         public void Dispose()
         {
             Service.Dispose();
+            _clients.Dispose();
             _settings.Dispose();
             _root.Delete(recursive: true);
             Assert.IsEmpty(_requests);

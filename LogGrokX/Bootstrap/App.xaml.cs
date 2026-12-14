@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using System.Windows;
 using DryIoc;
@@ -111,9 +112,16 @@ namespace LogGrokX.Bootstrap
                 Made.Of(() => new DisplaySettingsMonitor(Arg.Of<IUiDispatcher>(), Arg.Of<CallStackSymbolService>(), Arg.Of<SettingsMonitor>())));
             container.Register<ISymbolReader, DbgHelpSymbolReader>(Reuse.Singleton);
             container.Register<ICallStackPresenter, WpfCallStackPresenter>(Reuse.Singleton);
-            container.Register<CallStackSymbolService>(Reuse.Singleton,
-                Made.Of(() => new CallStackSymbolService(Arg.Of<ISymbolReader>(), Arg.Of<ICallStackPresenter>(),
-                    Arg.Of<IDesktopService>(), Arg.Of<IUiDispatcher>(), Arg.Of<SettingsMonitor>())));
+            container.RegisterDelegate(_ =>
+            {
+                var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+                var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Microsoft-Symbol-Server/10.0.0.0");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
+                return client;
+            }, Reuse.Singleton);
+            container.Register<CallStackSymbolService>(Reuse.Singleton);
+            container.Register<UpdateHttpClients>(Reuse.Singleton);
             container.RegisterInstance<IDesktopService>(desktop);
             container.Register<IUpdatePresenter, WpfUpdatePresenter>(Reuse.Singleton);
             container.Register<IAppDialogs, WpfAppDialogs>(Reuse.Singleton);
