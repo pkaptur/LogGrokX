@@ -4,10 +4,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
-using LogGrokX.MarkedLines;
+using DryIoc;
 using LogGrokX.Platform;
-using LogGrokX.Search;
-using LogGrokX.Theming;
 
 namespace LogGrokX.Tests;
 
@@ -19,17 +17,26 @@ internal static class TestServices
     internal static IUiDispatcher Inline { get; } = new InlineDispatcher();
     internal static DisplaySettingsMonitor DisplaySettings { get; } = new(Inline);
 
-    internal static MainWindowViewModel CreateMain(ApplicationSettings settings, UpdatesStub? updates = null, IAppDialogs? dialogs = null)
+    internal sealed class TestApp : IDisposable
     {
-        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
-            throw new InvalidOperationException("UI fixtures require an STA thread.");
-        var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
-        var bulkOperations = new BulkOperationService(dispatcher);
-        return new MainWindowViewModel(settings, new SearchAutocompleteCache(), new SavedSearchPatternStore(),
-            new UiThemeService(), new TimelinePlacementService(settings), new TextZoomService(settings),
-            new ThreadGroupingService(settings), new MergedFilesViewService(), dialogs ?? Dialogs,
-            documents => new MarkedLinesViewModel(documents, bulkOperations), new WpfColorValidator(), dispatcher, Desktop,
-            new DisplaySettingsMonitor(dispatcher), new UpdateIndicatorService(settings), updates ?? Updates, bulkOperations);
+        private readonly Container _root = new();
+
+        public TestApp(ApplicationSettings? settings = null, UpdatesStub? updates = null, IAppDialogs? dialogs = null)
+        {
+            if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+                throw new InvalidOperationException("UI fixtures require an STA thread.");
+            var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
+            Bootstrap.App.RegisterDependencies(_root, dispatcher, Desktop, settings ?? new ApplicationSettings());
+            _root.RegisterInstance<IAppDialogs>(dialogs ?? Dialogs, IfAlreadyRegistered.Replace);
+            _root.RegisterInstance<IUpdateService>(updates ?? Updates, IfAlreadyRegistered.Replace);
+            Main = _root.Resolve<MainWindowViewModel>();
+        }
+
+        public MainWindowViewModel Main { get; }
+        public DocumentContainer Open(string path, ProfileSettings profile) =>
+            _root.Resolve<Func<string, ProfileSettings, DocumentContainer>>()(path, profile);
+
+        public void Dispose() => _root.Dispose();
     }
 
     private sealed class DesktopStub : IDesktopService

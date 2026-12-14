@@ -29,7 +29,6 @@ namespace LogGrokX.Bootstrap
             ExceptionsLogger.Initialize();
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             _container = new Container();
-            LoggerRegistrationHelper.Register(_container);
 
             Trace.TraceInformation($"Git info: {ThisAssembly.Git.Branch}:{ThisAssembly.Git.Commit}");
 
@@ -96,9 +95,11 @@ namespace LogGrokX.Bootstrap
             _container.Dispose();
         }
 
-        internal static void RegisterDependencies(IRegistrator container, IUiDispatcher dispatcher, IDesktopService desktop,
+        internal static void RegisterDependencies(Container container, IUiDispatcher dispatcher, IDesktopService desktop,
             ApplicationSettings settings)
         {
+            LoggerRegistrationHelper.Register(container);
+            DocumentContainer.Register(container);
             container.RegisterInstance(settings);
             container.RegisterInstance(settings.Monitor);
             container.Register<MainWindowViewModel>(Reuse.Singleton);

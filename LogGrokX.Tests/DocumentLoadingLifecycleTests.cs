@@ -23,6 +23,51 @@ namespace LogGrokX.Tests;
 public class DocumentLoadingLifecycleTests
 {
     [TestMethod]
+    public void DocumentScopesShareApplicationServicesButReleaseTheirOwnFiles()
+    {
+        RunOnDispatcher(() =>
+        {
+            var firstPath = Path.GetTempFileName();
+            var secondPath = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(firstPath, "first");
+                File.WriteAllText(secondPath, "second");
+                var settings = new ApplicationSettings();
+                using var app = new TestServices.TestApp(settings);
+                var profile = settings.GetSelectedProfile();
+                using var first = app.Open(firstPath, profile);
+                using var second = app.Open(secondPath, profile);
+                var a = first.GetDocumentViewModel();
+                var b = second.GetDocumentViewModel();
+
+                Assert.AreSame(a, first.GetDocumentViewModel());
+                Assert.AreSame(a.DisplaySettings, b.DisplaySettings);
+                Assert.AreSame(app.Main.BulkOperations, b.LogViewModel.BulkOperations);
+                Assert.AreNotSame(a.Indexer, b.Indexer);
+                Assert.AreNotSame(a.MarkedLines, b.MarkedLines);
+                Assert.AreNotSame(a.FoldingState, b.FoldingState);
+                Assert.AreNotSame(a.TimeIndex, b.TimeIndex);
+                Assert.AreNotSame(a.SearchViewModel, b.SearchViewModel);
+
+                first.Dispose();
+                using var exclusive = File.Open(firstPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                Assert.IsTrue(PumpUntil(() => !b.LogViewModel.IsLoading, TimeSpan.FromSeconds(10)));
+                Assert.AreEqual("second", b.GetTransformedLine(0));
+                var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", b.DisplaySettings);
+                Assert.IsTrue(part.IsBase64);
+                settings.Monitor.Publish(BinaryDetectionOptions.None);
+                Assert.IsFalse(part.IsBase64);
+            }
+            finally
+            {
+                File.Delete(firstPath);
+                File.Delete(secondPath);
+            }
+        });
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void ClosingDocument_ReleasesLoadingResources(bool waitUntilLoaded)
@@ -55,7 +100,8 @@ public class DocumentLoadingLifecycleTests
                     ],
                     SelectedProfile = "Lifecycle test"
                 };
-                using var viewModel = TestServices.CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var viewModel = testApp.Main;
 
                 var references = OpenAndCloseDocument(viewModel, fileName, lineCount, waitUntilLoaded);
 
@@ -95,7 +141,8 @@ public class DocumentLoadingLifecycleTests
                 const int lineCount = 300;
                 File.WriteAllLines(fileName, Enumerable.Range(0, lineCount).Select(index => $"line {index}"));
                 using var settings = new ApplicationSettings();
-                using var viewModel = TestServices.CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var viewModel = testApp.Main;
                 viewModel.AddDocument(fileName);
                 var document = viewModel.CurrentDocument;
                 Assert.IsNotNull(document);
@@ -180,7 +227,8 @@ public class DocumentLoadingLifecycleTests
                     ],
                     SelectedProfile = "Empty file test"
                 };
-                using var viewModel = TestServices.CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var viewModel = testApp.Main;
 
                 viewModel.AddDocument(fileName);
                 var document = viewModel.CurrentDocument;
@@ -206,7 +254,8 @@ public class DocumentLoadingLifecycleTests
             File.WriteAllLines(fileName, Enumerable.Range(0, 8).Select(index => $"line {index}"));
             try
             {
-                using var viewModel = TestServices.CreateMain(new ApplicationSettings());
+                using var testApp = new TestServices.TestApp(new ApplicationSettings());
+                var viewModel = testApp.Main;
                 var state = new UpdateRestartDocument(fileName)
                 {
                     Searches =

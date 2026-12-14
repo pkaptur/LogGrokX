@@ -65,7 +65,8 @@ public sealed class LayoutItemStyleTests
             try
             {
                 var settings = new ApplicationSettings();
-                using var main = TestServices.CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var viewModel = main.CurrentDocument!;
                 var document = new LayoutDocument { Content = new ContentControl { Content = viewModel } };
