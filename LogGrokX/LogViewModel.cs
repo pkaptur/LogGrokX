@@ -247,17 +247,7 @@ namespace LogGrokX
 
         private void RefreshActiveFilters()
         {
-            ActiveFilters.Clear();
-            foreach (var (indexedComponentIndex, values) in _filterSettings.Exclusions)
-            {
-                var excludedValues = values.ToList();
-                if (excludedValues.Count == 0) continue;
-
-                var fieldName = MetaInformation.GetFieldNameByIndexedFieldIndex(indexedComponentIndex);
-                ActiveFilters.Add(new FilterChipViewModel(fieldName, indexedComponentIndex,
-                    excludedValues, _filterSettings));
-            }
-
+            FilterChipViewModel.Refresh(ActiveFilters, _filterSettings, MetaInformation, skipUnknownFields: false);
             InvokePropertyChanged(nameof(HaveExclusions));
         }
 

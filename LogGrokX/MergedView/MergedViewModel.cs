@@ -627,21 +627,7 @@ namespace LogGrokX.MergedView
 
         private void RefreshActiveFilters()
         {
-            ActiveFilters.Clear();
-            foreach (var (indexedFieldIndex, values) in _filterSettings.Exclusions)
-            {
-                var excludedValues = values.ToList();
-                if (excludedValues.Count == 0)
-                    continue;
-
-                var fieldName = MetaInformation.GetFieldNameByIndexedFieldIndex(indexedFieldIndex);
-                if (string.IsNullOrEmpty(fieldName))
-                    continue;
-
-                ActiveFilters.Add(new FilterChipViewModel(fieldName, indexedFieldIndex,
-                    excludedValues, _filterSettings));
-            }
-
+            FilterChipViewModel.Refresh(ActiveFilters, _filterSettings, MetaInformation, skipUnknownFields: true);
             InvokePropertyChanged(nameof(HaveExclusions));
         }
 
