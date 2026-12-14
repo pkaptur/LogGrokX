@@ -87,11 +87,8 @@ namespace LogGrokX
             
             Lines = new GrowingLogLinesCollection(_headerCollection, lineCollection);
             
-            ExcludeCommand = DelegateCommand.Create(
-                (int componentIndex) => ExcludeSelectedComponents(componentIndex, false));
-
-            ExcludeAllButCommand = DelegateCommand.Create(
-                (int componentIndex) => ExcludeSelectedComponents(componentIndex, true));
+            ExcludeCommand = new ExclusionCommand(ExcludeSelectedComponentsAsync, excludeAllBut: false);
+            ExcludeAllButCommand = new ExclusionCommand(ExcludeSelectedComponentsAsync, excludeAllBut: true);
             
             ClearExclusionsCommand = new DelegateCommand(() => _filterSettings.ClearAllExclusions());
 
@@ -415,35 +412,10 @@ namespace LogGrokX
             NavigateToLineRequest.RaiseRestorePosition(GetCollectionIndex(currentLine), GetCollectionIndex(scrollPosition));
         }
         
-        private async void ExcludeSelectedComponents(int componentIndex, bool excludeAllBut)
-        {
-            var selectedItems = SelectedItems;
-            var cancellationToken = BeginSelectionOperation(excludeAllBut ? "ExcludeAllBut" : "Exclude");
-            try
-            {
-                var values = new List<string>();
-                var seen = new HashSet<string>();
-                await BulkSelection.ProcessAsync(
-                    selectedItems?.OfType<LineViewModel>() ?? Enumerable.Empty<LineViewModel>(), line =>
-                    {
-                        var value = line[componentIndex].OriginalText ?? string.Empty;
-                        if (seen.Add(value))
-                            values.Add(value);
-                    }, cancellationToken, BulkOperations.Report);
-                var indexedFieldIndex = _logModelFacade.MetaInformation.GetIndexedFieldIndexByFieldIndex(componentIndex);
-                if (excludeAllBut)
-                    _filterSettings.ExcludeAllExcept(indexedFieldIndex, values);
-                else
-                    _filterSettings.AddExclusions(indexedFieldIndex, values);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-            }
-            finally
-            {
-                BulkOperations.Complete(cancellationToken);
-            }
-        }
+        private Task ExcludeSelectedComponentsAsync(int field, bool excludeAllBut) =>
+            SelectionExclusion.ApplyAsync<LineViewModel>(SelectedItems, SelectedCount, this, BulkOperations,
+                line => line[field].OriginalText, _logModelFacade.MetaInformation.GetIndexedFieldIndexByFieldIndex(field),
+                _filterSettings, excludeAllBut);
 
         private CancellationToken BeginSelectionOperation(string titleKey) => BulkOperations.Begin(Strings.Get(titleKey), SelectedCount, this);
 

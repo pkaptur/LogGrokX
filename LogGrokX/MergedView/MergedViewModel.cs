@@ -123,11 +123,8 @@ namespace LogGrokX.MergedView
                     NavigateTo(line);
             });
 
-            ExcludeCommand = DelegateCommand.Create(
-                (int fieldIndex) => ExcludeSelectedComponents(fieldIndex, false));
-
-            ExcludeAllButCommand = DelegateCommand.Create(
-                (int fieldIndex) => ExcludeSelectedComponents(fieldIndex, true));
+            ExcludeCommand = new ExclusionCommand(ExcludeSelectedComponentsAsync, excludeAllBut: false);
+            ExcludeAllButCommand = new ExclusionCommand(ExcludeSelectedComponentsAsync, excludeAllBut: true);
 
             ClearExclusionsCommand = new DelegateCommand(() => _filterSettings.ClearAllExclusions());
             RetryRebuildCommand = new DelegateCommand(ScheduleRebuild);
@@ -648,37 +645,10 @@ namespace LogGrokX.MergedView
             InvokePropertyChanged(nameof(HaveExclusions));
         }
 
-        private async void ExcludeSelectedComponents(int fieldIndex, bool excludeAllBut)
-        {
-            var selectedItems = SelectedItems;
-            var cancellationToken = BeginSelectionOperation(excludeAllBut ? "ExcludeAllBut" : "Exclude");
-            try
-            {
-                var values = new List<string>();
-                var seen = new HashSet<string>();
-                await BulkSelection.ProcessAsync(
-                    selectedItems?.OfType<MergedLineViewModel>() ?? Enumerable.Empty<MergedLineViewModel>(), line =>
-                    {
-                        var value = line[fieldIndex].OriginalText ?? string.Empty;
-                        if (seen.Add(value))
-                            values.Add(value);
-                    }, cancellationToken, BulkOperations.Report);
-                var indexedFieldIndex = MetaInformation.GetIndexedFieldIndexByFieldIndex(fieldIndex);
-                if (excludeAllBut)
-                    _filterSettings.ExcludeAllExcept(indexedFieldIndex, values);
-                else
-                    _filterSettings.AddExclusions(indexedFieldIndex, values);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-            }
-            finally
-            {
-                BulkOperations.Complete(cancellationToken);
-            }
-        }
-
-        private CancellationToken BeginSelectionOperation(string titleKey) => BulkOperations.Begin(Strings.Get(titleKey), SelectedCount, this);
+        private Task ExcludeSelectedComponentsAsync(int field, bool excludeAllBut) =>
+            SelectionExclusion.ApplyAsync<MergedLineViewModel>(SelectedItems, SelectedCount, this, BulkOperations,
+                line => line[field].OriginalText, MetaInformation.GetIndexedFieldIndexByFieldIndex(field),
+                _filterSettings, excludeAllBut);
 
         private void CancelSelectionOperation() => BulkOperations.Cancel(this);
 
