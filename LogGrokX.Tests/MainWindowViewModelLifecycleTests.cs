@@ -367,7 +367,7 @@ public class MainWindowViewModelLifecycleTests
     private static MainWindowViewModel CreateViewModel(ApplicationSettings? settings = null,
         TestServices.UpdatesStub? updates = null)
     {
-        settings ??= ApplicationSettings.Instance();
+        settings ??= new ApplicationSettings();
         return TestServices.CreateMain(settings, updates);
     }
 

@@ -64,7 +64,7 @@ public sealed class LayoutItemStyleTests
             File.WriteAllText(path, "test");
             try
             {
-                var settings = ApplicationSettings.Instance();
+                var settings = new ApplicationSettings();
                 using var main = TestServices.CreateMain(settings);
                 main.AddDocument(path);
                 var viewModel = main.CurrentDocument!;

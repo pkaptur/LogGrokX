@@ -32,10 +32,10 @@ namespace LogGrokX.Bootstrap
 
             var dumpCommand = command == EnableWerOnly ? CrashDumpCommand.Enable
                 : command == DisableWerOnly ? CrashDumpCommand.Disable : CrashDumpCommand.Configure;
-            DebugSettings settings;
+            ApplicationSettings applicationSettings;
             try
             {
-                settings = ApplicationSettings.Instance().DebugSettings;
+                applicationSettings = ApplicationSettings.Load();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -45,6 +45,8 @@ namespace LogGrokX.Bootstrap
                 Environment.ExitCode = 1;
                 return;
             }
+            using var lifetime = applicationSettings;
+            var settings = applicationSettings.DebugSettings;
             ICrashDumpService dumps = new WindowsCrashDumpService();
             dumps.Configure(settings.EnableCrashDumps, settings.MaxDumpsCount, dumpCommand);
 
@@ -53,7 +55,7 @@ namespace LogGrokX.Bootstrap
 
             var fullPaths = args.Select(arg => arg == UpdateCheckService.RestoreFilesArgument ? arg : Path.GetFullPath(arg)).ToArray();
             using var manager = new SingleInstanceManager();
-            manager.Run(fullPaths);
+            manager.Run(fullPaths, applicationSettings);
         }
 
         private static int ApplyUpdateMode(string[] args)

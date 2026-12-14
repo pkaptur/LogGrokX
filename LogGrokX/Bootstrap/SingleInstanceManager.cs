@@ -29,7 +29,7 @@ public sealed class SingleInstanceManager : IDisposable
     internal static string GetPipeName(int sessionId) =>
         $"{PipeNamePrefix}-{sessionId.ToString(CultureInfo.InvariantCulture)}";
 
-    public void Run(string[] args)
+    public void Run(string[] args, ApplicationSettings settings)
     {
         if (!_isFirstInstance)
         {
@@ -39,7 +39,7 @@ public sealed class SingleInstanceManager : IDisposable
         }
 
         using var exitCancellation = new CancellationTokenSource();
-        var app = new App();
+        var app = new App(settings);
         var listener = ListenAsync(_pipeName, commandLine =>
             app.Dispatcher.BeginInvoke(new Action(() => app.OnNextInstanceStared(commandLine))),
             exitCancellation.Token);

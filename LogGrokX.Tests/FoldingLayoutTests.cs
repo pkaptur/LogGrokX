@@ -165,7 +165,6 @@ public class FoldingLayoutTests
 
     private static void RunOnSta(bool useMessageGutter, Action action)
     {
-        ApplicationSettings.Instance();
         Exception error = null;
         var thread = new Thread(() =>
         {

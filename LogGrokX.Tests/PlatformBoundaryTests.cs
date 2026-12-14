@@ -56,7 +56,7 @@ public sealed class PlatformBoundaryTests
     public void ApplicationCompositionResolvesPlatformInterfacesAndMainViewModel()
     {
         using var container = new DryIoc.Container();
-        Bootstrap.App.RegisterDependencies(container, new ManualDispatcher(), new Desktop());
+        Bootstrap.App.RegisterDependencies(container, new ManualDispatcher(), new Desktop(), new ApplicationSettings());
         var viewModel = container.Resolve<MainWindowViewModel>();
 
         Assert.IsNotNull(viewModel.MergedViewModel);
@@ -77,7 +77,7 @@ public sealed class PlatformBoundaryTests
         {
             var desktop = new Desktop();
             using var container = new DryIoc.Container();
-            Bootstrap.App.RegisterDependencies(container, new WpfUiDispatcher(Dispatcher.CurrentDispatcher), desktop);
+            Bootstrap.App.RegisterDependencies(container, new WpfUiDispatcher(Dispatcher.CurrentDispatcher), desktop, new ApplicationSettings());
             var viewModel = container.Resolve<MainWindowViewModel>();
             viewModel.AddDocument(relative ? Path.Combine(".", fileName) : fullPath);
 

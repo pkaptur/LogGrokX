@@ -20,20 +20,17 @@ namespace LogGrokX.Tests;
 public class ProfileSettingsTests
 {
     private string _path = string.Empty;
-    private BinaryDetectionOptions _initialBinaryDetection = BinaryDetectionOptions.All;
 
     [TestInitialize]
     public void Setup()
     {
         _path = Path.Combine(Path.GetTempPath(), $"loggrokx-profiles-{Guid.NewGuid():N}.yaml");
-        _initialBinaryDetection = BinaryDetectionOptions.Current;
     }
 
     [TestCleanup]
     public void Cleanup()
     {
         File.Delete(_path);
-        BinaryDetectionOptions.Current = _initialBinaryDetection;
     }
 
     [TestMethod]

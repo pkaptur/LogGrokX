@@ -645,7 +645,6 @@ public sealed class PresentationBoundaryTests
 
     private static void WithMessageGutter(bool enabled, Action action)
     {
-        ApplicationSettings.Instance();
         var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
         try
         {

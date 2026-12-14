@@ -19,9 +19,12 @@ namespace LogGrokX.Bootstrap
     public partial class App
     {
         private readonly Container _container;
-        public App()
+        // WPF generates a parameterless construction site alongside our explicit EntryPoint.
+        public App() : this(ApplicationSettings.Load()) { }
+
+        public App(ApplicationSettings settings)
         {
-            LocalizationService.Initialize(ApplicationSettings.Instance().ViewSettings.Language);
+            LocalizationService.Initialize(settings.ViewSettings.Language);
             TracesLogger.Initialize();
             ExceptionsLogger.Initialize();
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -30,7 +33,7 @@ namespace LogGrokX.Bootstrap
 
             Trace.TraceInformation($"Git info: {ThisAssembly.Git.Branch}:{ThisAssembly.Git.Commit}");
 
-            RegisterDependencies(_container, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService());
+            RegisterDependencies(_container, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService(), settings);
             Trace.TraceInformation("Initialization complete.");
             
             InitializeComponent();
@@ -62,7 +65,7 @@ namespace LogGrokX.Bootstrap
             PerfProbe.Start();
 
             _container.Resolve<UiThemeService>().ApplySavedTheme(
-                ApplicationSettings.Instance().ViewSettings.AccentColor);
+                _container.Resolve<ApplicationSettings>().ViewSettings.AccentColor);
 
             var mainWindow = _container.Resolve<MainWindow>();
             mainWindow.Show();
@@ -93,23 +96,23 @@ namespace LogGrokX.Bootstrap
             _container.Dispose();
         }
 
-        internal static void RegisterDependencies(IRegistrator container, IUiDispatcher dispatcher, IDesktopService desktop)
+        internal static void RegisterDependencies(IRegistrator container, IUiDispatcher dispatcher, IDesktopService desktop,
+            ApplicationSettings settings)
         {
-            // ApplicationSettings is IDisposable (stops the file watcher), but the process-wide instance is owned
-            // by ApplicationSettings.Instance(), not by the container.
-            container.RegisterDelegate(ApplicationSettings.Instance, setup: Setup.With(allowDisposableTransient: true));
+            container.RegisterInstance(settings);
+            container.RegisterInstance(settings.Monitor);
             container.Register<MainWindowViewModel>(Reuse.Singleton);
             container.Register<BulkOperationService>(Reuse.Singleton);
             container.Register<SearchAutocompleteCache>(Reuse.Singleton); 
             container.Register<SavedSearchPatternStore>(Reuse.Singleton);
             container.RegisterInstance<IUiDispatcher>(dispatcher);
             container.Register<DisplaySettingsMonitor>(Reuse.Singleton,
-                Made.Of(() => new DisplaySettingsMonitor(Arg.Of<IUiDispatcher>(), Arg.Of<CallStackSymbolService>())));
+                Made.Of(() => new DisplaySettingsMonitor(Arg.Of<IUiDispatcher>(), Arg.Of<CallStackSymbolService>(), Arg.Of<SettingsMonitor>())));
             container.Register<ISymbolReader, DbgHelpSymbolReader>(Reuse.Singleton);
             container.Register<ICallStackPresenter, WpfCallStackPresenter>(Reuse.Singleton);
             container.Register<CallStackSymbolService>(Reuse.Singleton,
                 Made.Of(() => new CallStackSymbolService(Arg.Of<ISymbolReader>(), Arg.Of<ICallStackPresenter>(),
-                    Arg.Of<IDesktopService>(), Arg.Of<IUiDispatcher>())));
+                    Arg.Of<IDesktopService>(), Arg.Of<IUiDispatcher>(), Arg.Of<SettingsMonitor>())));
             container.RegisterInstance<IDesktopService>(desktop);
             container.Register<IUpdatePresenter, WpfUpdatePresenter>(Reuse.Singleton);
             container.Register<IAppDialogs, WpfAppDialogs>(Reuse.Singleton);

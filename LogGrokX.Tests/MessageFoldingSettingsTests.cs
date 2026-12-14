@@ -138,7 +138,6 @@ public sealed class MessageFoldingSettingsTests
 
     private static void RunOnSta(Action action)
     {
-        ApplicationSettings.Instance();
         Exception error = null;
         var thread = new Thread(() =>
         {

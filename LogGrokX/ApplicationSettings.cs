@@ -22,7 +22,8 @@ namespace LogGrokX
     {
         public const string LegacyProfileName = "Default";
         private static readonly Logger Logger = Logger.Get(nameof(ApplicationSettings));
-        private static ApplicationSettings? instance;
+        internal SettingsMonitor Monitor { get; } = new();
+        private readonly object _settingsLock = new();
         private readonly string _fileName;
         private IDisposable? _reloadSubscription;
         private IDisposable? _configuration;
@@ -166,25 +167,25 @@ namespace LogGrokX
             FoldingLayoutOptions.Instance.UseMessageGutter = ViewSettings.UseMessageFoldingGutter;
         }
 
-        public void SetBinaryDetection(bool detectBinary, bool detectPem, bool detectBase64, bool detectHex)
+        internal void ApplyDisplaySettings(ViewSettings view, SymbolSettings symbols, ValueMappingList[]? mappings)
         {
-            SetViewSetting(ViewSettings.DetectBinary, detectBinary, v => ViewSettings.DetectBinary = v, nameof(ViewSettings.DetectBinary));
-            SetViewSetting(ViewSettings.DetectPem, detectPem, v => ViewSettings.DetectPem = v, nameof(ViewSettings.DetectPem));
-            SetViewSetting(ViewSettings.DetectBase64, detectBase64, v => ViewSettings.DetectBase64 = v, nameof(ViewSettings.DetectBase64));
-            SetViewSetting(ViewSettings.DetectHex, detectHex, v => ViewSettings.DetectHex = v, nameof(ViewSettings.DetectHex));
-            BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(ViewSettings);
-        }
+            lock (_settingsLock)
+            {
+                if (_disposed) return;
+                ViewSettings.BigLine = view.BigLine;
+                ViewSettings.BigLineSize = view.BigLineSize;
+                ViewSettings.DetectBinary = view.DetectBinary;
+                ViewSettings.DetectPem = view.DetectPem;
+                ViewSettings.DetectBase64 = view.DetectBase64;
+                ViewSettings.DetectHex = view.DetectHex;
+                SymbolSettings = symbols;
+                if (mappings != null)
+                    ValueMappings = mappings;
 
-        public void SetSymbolSettings(SymbolSettings symbolSettings)
-        {
-            SymbolSettings = symbolSettings;
-            SymbolOptions.Current = SymbolOptions.FromSettings(symbolSettings);
-        }
-
-        public void SetValueMappings(ValueMappingList[] valueMappings)
-        {
-            ValueMappings = valueMappings;
-            ValueMapper.Current = new ValueMapper(valueMappings);
+                Monitor.Publish(BinaryDetectionOptions.FromSettings(view),
+                    mappings == null ? null : new ValueMapper(mappings), SymbolOptions.FromSettings(symbols),
+                    TextOptions.FromSettings(view));
+            }
         }
 
         private void SetViewSetting(bool current, bool value, Action<bool> set, string key)
@@ -210,14 +211,7 @@ namespace LogGrokX
             }
         }
 
-        public static ApplicationSettings Instance()
-        {
-            if (instance == null)
-                instance = Load();
-            return instance;
-        }
-
-        private static ApplicationSettings Load()
+        internal static ApplicationSettings Load()
         {
             var location = SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory);
             InitializeSettingsFile(location);
@@ -261,15 +255,11 @@ namespace LogGrokX
             var configuration = builder.Build();
             var settings = BindSettings(configuration, fileName);
             FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
-            BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(settings.ViewSettings);
-            ValueMapper.Current = new ValueMapper(settings.ValueMappings);
-            SymbolOptions.Current = SymbolOptions.FromSettings(settings.SymbolSettings);
+            settings.ApplyDisplaySettings(settings.ViewSettings, settings.SymbolSettings, settings.ValueMappings);
 
             settings._configuration = configuration as IDisposable;
             settings._reloadSubscription = ChangeToken.OnChange(() => configuration.GetReloadToken(), () =>
             {
-                // A reload can already be queued on the thread pool when Dispose runs; it must not
-                // overwrite process-wide options (FoldingLayoutOptions, BinaryDetectionOptions, ...).
                 if (settings._disposed || source.LastLoadFailed)
                     return;
 
@@ -277,14 +267,8 @@ namespace LogGrokX
                 settings.ColorSettings = newSettings.ColorSettings;
                 settings.LogFormats = newSettings.LogFormats;
                 settings.ViewSettings.UseMessageFoldingGutter = newSettings.ViewSettings.UseMessageFoldingGutter;
-                settings.ViewSettings.DetectBinary = newSettings.ViewSettings.DetectBinary;
-                settings.ViewSettings.DetectPem = newSettings.ViewSettings.DetectPem;
-                settings.ViewSettings.DetectBase64 = newSettings.ViewSettings.DetectBase64;
-                settings.ViewSettings.DetectHex = newSettings.ViewSettings.DetectHex;
                 FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
-                BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(settings.ViewSettings);
-                settings.SetValueMappings(newSettings.ValueMappings);
-                settings.SetSymbolSettings(newSettings.SymbolSettings);
+                settings.ApplyDisplaySettings(newSettings.ViewSettings, newSettings.SymbolSettings, newSettings.ValueMappings);
                 settings.UpdateProfiles(newSettings.Profiles, newSettings.SelectedProfile);
             });
 
@@ -298,8 +282,11 @@ namespace LogGrokX
         /// </summary>
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
+            lock (_settingsLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+            }
             _reloadSubscription?.Dispose();
             _reloadSubscription = null;
             _configuration?.Dispose();

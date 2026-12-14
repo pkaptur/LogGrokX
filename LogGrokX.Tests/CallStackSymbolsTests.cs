@@ -21,23 +21,21 @@ public sealed class CallStackSymbolsTests
 {
     private const string Message = "Call stack:\n 0# test_.dll!86da0\n 1# other.dll!10\n";
 
-    private SymbolOptions _previousOptions = SymbolOptions.Default;
+    private readonly SettingsMonitor _settings = new();
     private string _root = string.Empty;
 
     [TestInitialize]
     public void Initialize()
     {
-        _previousOptions = SymbolOptions.Current;
         _root = Path.Combine(Path.GetTempPath(), "LogGrokX.CallStackSymbolsTests." + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
         File.WriteAllBytes(Path.Combine(_root, "test_.pdb"), [1]);
-        SymbolOptions.Current = new SymbolOptions(true, _root, Path.Combine(_root, "src"), Path.Combine(_root, "cache"), false);
+        _settings.Publish(symbols: new SymbolOptions(true, _root, Path.Combine(_root, "src"), Path.Combine(_root, "cache"), false));
     }
 
     [TestCleanup]
     public void Cleanup()
     {
-        SymbolOptions.Current = _previousOptions;
         Directory.Delete(_root, recursive: true);
     }
 
@@ -98,7 +96,7 @@ public sealed class CallStackSymbolsTests
     {
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            new NotFoundHandler());
+            new NotFoundHandler(), _settings);
 
         service.ShowCallStack("no frames");
         service.ShowCallStack(Message);
@@ -162,7 +160,7 @@ public sealed class CallStackSymbolsTests
     [TestMethod]
     public void DisabledSymbolsHideCallStackToggle()
     {
-        SymbolOptions.Current = SymbolOptions.Current with { Enabled = false };
+        _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = false });
         using var service = CreateService(new FakeReader());
         using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
 
@@ -191,7 +189,7 @@ public sealed class CallStackSymbolsTests
         File.WriteAllLines(source, Enumerable.Range(1, 60).Select(line => line == 42 ? "    return 0; // frame" : "int x;"));
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            new NotFoundHandler());
+            new NotFoundHandler(), _settings);
         service.ShowCallStack(Message);
         var viewModel = presenter.Shown.Single();
         await viewModel.Completion.WaitAsync(TimeSpan.FromSeconds(10));
@@ -265,8 +263,8 @@ public sealed class CallStackSymbolsTests
             "The current line marker must keep its width so the line does not shift.");
     }
 
-    private static CallStackSymbolService CreateService(ISymbolReader reader) =>
-        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), new NotFoundHandler());
+    private CallStackSymbolService CreateService(ISymbolReader reader) =>
+        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), new NotFoundHandler(), _settings);
 
     private sealed class FakeReader : ISymbolReader
     {
