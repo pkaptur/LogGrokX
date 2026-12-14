@@ -174,7 +174,7 @@ namespace LogGrokX
             {
                 if (_disposed) return;
                 ViewSettings.BigLine = view.BigLine;
-                ViewSettings.BigLineSize = view.BigLineSize;
+                ViewSettings.BigLineSize = view.BigLineSize > 0 ? view.BigLineSize : Monitor.Current.Text.BigLineSize;
                 ViewSettings.DetectBinary = view.DetectBinary;
                 ViewSettings.DetectPem = view.DetectPem;
                 ViewSettings.DetectBase64 = view.DetectBase64;
@@ -185,7 +185,7 @@ namespace LogGrokX
 
                 Monitor.Publish(BinaryDetectionOptions.FromSettings(view),
                     mappings == null ? null : new ValueMapper(mappings), SymbolOptions.FromSettings(symbols),
-                    TextOptions.FromSettings(view));
+                    TextOptions.FromSettings(ViewSettings));
             }
         }
 

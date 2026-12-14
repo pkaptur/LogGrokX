@@ -398,6 +398,52 @@ public class ProfileSettingsTests
     }
 
     [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("invalid")]
+    [DataRow("2147483648")]
+    public void InvalidInitialBigLineSizeUsesDefaultAndAppliesOtherSettings(string size)
+    {
+        File.WriteAllText(_path, $"Settings:\n  ViewSettings:\n    BigLineSize: {size}\n    DetectBinary: false\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path);
+
+        Assert.AreEqual(new ViewSettings().BigLineSize, settings.ViewSettings.BigLineSize);
+        Assert.AreEqual(settings.ViewSettings.BigLineSize, settings.Monitor.Current.Text.BigLineSize);
+        Assert.AreEqual(BinaryDetectionOptions.None, settings.Monitor.Current.Detection);
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("invalid")]
+    public async Task InvalidReloadKeepsLastBigLineSizeAndAcceptsNextValidSize(string size)
+    {
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    BigLineSize: 4096\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
+        var invalid = new TaskCompletionSource<SettingsSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var corrected = new TaskCompletionSource<SettingsSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        settings.Monitor.Changed += () =>
+        {
+            var current = settings.Monitor.Current;
+            if (current.Detection == BinaryDetectionOptions.None)
+                invalid.TrySetResult(current);
+            if (current.Text.BigLineSize == 2048)
+                corrected.TrySetResult(current);
+        };
+
+        File.WriteAllText(_path, $"Settings:\n  ViewSettings:\n    BigLineSize: {size}\n    DetectBinary: false\n");
+        var snapshot = await invalid.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(4096, snapshot.Text.BigLineSize);
+        Assert.AreEqual(4096, settings.ViewSettings.BigLineSize);
+        Assert.IsFalse(settings.ViewSettings.DetectBinary);
+
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    BigLineSize: 2048\n    DetectBinary: true\n");
+        var next = await corrected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(BinaryDetectionOptions.All, next.Detection);
+        Assert.AreEqual(2048, settings.ViewSettings.BigLineSize);
+    }
+
+    [TestMethod]
     public async Task ProfilesReloadWhenConfigurationFileChanges()
     {
         File.WriteAllText(_path, "Settings:\n  Profiles:\n    - Name: First\n");
