@@ -321,7 +321,7 @@ public sealed class UpdateCheckServiceTests
             Assert.IsTrue(fixture.Service.RestartAndInstall([new UpdateRestartDocument("session.log")]));
             Assert.IsTrue(fixture.Lifetime.ShutdownRequested);
             Assert.AreEqual("session.log",
-                UpdateCheckService.TakeRestartDocuments(fixture.DataPath("update-restart.json")).Single().DocumentId);
+                fixture.Restart.TakeRestartDocuments().Single().DocumentId);
         }
 
         fixture.Service.LaunchPendingInstaller();
@@ -424,6 +424,25 @@ public sealed class UpdateCheckServiceTests
         Headers = { Location = new Uri(url, UriKind.RelativeOrAbsolute) }
     };
 
+    [TestMethod]
+    public async Task PendingReleaseIsVersionGatedAndConsumedOnlyOnce()
+    {
+        using var fixture = new Fixture();
+        fixture.ExpectDownload();
+        await fixture.DownloadAsync();
+        var readers = Enumerable.Range(0, 8)
+            .Select(_ => Task.Run(fixture.Restart.TakePendingReleaseForCurrentVersion));
+        var results = await Task.WhenAll(readers);
+        var pending = results.OfType<PendingRelease>().Single();
+        Assert.AreEqual(fixture.Release.Notes, pending.Notes);
+        Assert.AreEqual(fixture.Release.PageUrl, pending.PageUrl);
+
+        fixture.Restart.SavePendingRelease(fixture.Release);
+        var otherVersion = new UpdateRestartStore(fixture.DataPath, "1.0");
+        Assert.IsNull(otherVersion.TakePendingReleaseForCurrentVersion());
+        Assert.IsNull(fixture.Restart.TakePendingReleaseForCurrentVersion());
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("LogGrokX'update-");
@@ -447,10 +466,12 @@ public sealed class UpdateCheckServiceTests
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LogGrokX")
                 : Path.Combine(_root.FullName, "install");
             _clients = new UpdateHttpClients(CreateHandler());
+            Restart = new UpdateRestartStore(DataPath, NewerTag);
             Service = CreateService();
         }
 
         public UpdateCheckService Service { get; }
+        public UpdateRestartStore Restart { get; }
         public PresenterStub Presenter { get; } = new();
         public LifetimeStub Lifetime { get; } = new();
         public List<ProcessStartInfo> Launched { get; } = [];
@@ -463,7 +484,7 @@ public sealed class UpdateCheckServiceTests
         public string DataPath(string name) => Path.Combine(_root.FullName, name);
 
         public UpdateCheckService CreateService() =>
-            new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, DataPath,
+            new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, Restart, DataPath,
                 DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout);
 
         public Task DownloadAsync(ReleaseInfo? release = null) =>
