@@ -15,7 +15,7 @@ internal static class TestServices
     internal static IAppDialogs Dialogs { get; } = new DialogsStub();
     internal static UpdatesStub Updates { get; } = new();
     internal static IUiDispatcher Inline { get; } = new InlineDispatcher();
-    internal static DisplaySettingsMonitor DisplaySettings { get; } = new(Inline);
+    internal static DisplaySettingsMonitor DisplaySettings => new(Inline);
 
     internal sealed class TestApp : IDisposable
     {

@@ -36,6 +36,18 @@ public class SettingsMonitorTests
     }
 
     [TestMethod]
+    public void InMemorySettingsDoNotFallBackToUserConfiguration()
+    {
+        using var settings = new ApplicationSettings();
+        settings.SetTimelineAtTop(true);
+        settings.SetSelectedProfile("In memory");
+
+        Assert.IsTrue(settings.ViewSettings.TimelineAtTop);
+        Assert.AreEqual("In memory", settings.SelectedProfile);
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = settings.FileName);
+    }
+
+    [TestMethod]
     public void SavePublishesOnceAndOnlyToItsOwnCells()
     {
         using var first = new ApplicationSettings();
